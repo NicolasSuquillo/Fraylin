@@ -3,20 +3,43 @@
 import { useState } from "react";
 import { Minus, Plus, ShoppingCart } from "lucide-react";
 import { useCart } from "./CartProvider";
+import { MAX_LINE_QUANTITY } from "@/lib/constants";
+import { calculateTransferSavings } from "@/lib/installments";
 import type { Product } from "@/types";
 
 interface AddToCartButtonProps {
   product: Product;
+  qty?: number;
+  onQtyChange?: (next: number) => void;
 }
 
-export default function AddToCartButton({ product }: AddToCartButtonProps) {
+export default function AddToCartButton({
+  product,
+  qty: qtyProp,
+  onQtyChange,
+}: AddToCartButtonProps) {
   const { addItem } = useCart();
-  const [qty, setQty] = useState(1);
+  const [internalQty, setInternalQty] = useState(1);
   const [added, setAdded] = useState(false);
 
   const stock = product.stock ?? null;
   const soldOut = stock === 0;
-  const maxQty = stock != null ? stock : Infinity;
+  const maxQty = Math.min(
+    stock != null ? stock : MAX_LINE_QUANTITY,
+    MAX_LINE_QUANTITY
+  );
+  const controlled = qtyProp !== undefined;
+  const rawQty = controlled ? qtyProp : internalQty;
+  const qty = Math.max(1, Math.min(rawQty, Math.max(1, maxQty)));
+
+  const setQty = (next: number) => {
+    const clamped = Math.max(1, Math.min(next, Math.max(1, maxQty)));
+    if (controlled) {
+      onQtyChange?.(clamped);
+    } else {
+      setInternalQty(clamped);
+    }
+  };
 
   if (soldOut) {
     return (
@@ -27,12 +50,16 @@ export default function AddToCartButton({ product }: AddToCartButtonProps) {
   }
 
   const handleAdd = () => {
+    const { effectiveTransferCents } = calculateTransferSavings(
+      product.priceCents ?? null,
+      product.transferPriceCents ?? null
+    );
     addItem(
       {
         productId: product.id,
         name: product.name,
         priceCents: product.priceCents!,
-        transferPriceCents: product.transferPriceCents ?? product.priceCents!,
+        transferPriceCents: effectiveTransferCents ?? product.priceCents!,
         image: product.images[0]?.src ?? "",
         stock: product.stock,
         freeShipping: product.freeShipping,
@@ -51,17 +78,17 @@ export default function AddToCartButton({ product }: AddToCartButtonProps) {
       <div className="flex items-center border border-stone-200 rounded-lg">
         <button
           type="button"
-          onClick={() => setQty((q) => Math.max(1, q - 1))}
+          onClick={() => setQty(qty - 1)}
           disabled={qty <= 1}
           aria-label="Disminuir cantidad"
           className="w-9 h-10 flex items-center justify-center hover:bg-brand-primary/10 disabled:opacity-40 transition-colors"
         >
           <Minus size={14} />
         </button>
-        <span className="w-8 text-center text-sm font-medium">{qty}</span>
+        <span className="w-8 text-center text-sm font-medium tabular-nums">{qty}</span>
         <button
           type="button"
-          onClick={() => setQty((q) => Math.min(maxQty, q + 1))}
+          onClick={() => setQty(qty + 1)}
           disabled={qty >= maxQty}
           aria-label="Aumentar cantidad"
           className="w-9 h-10 flex items-center justify-center hover:bg-brand-primary/10 disabled:opacity-40 transition-colors"

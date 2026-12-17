@@ -165,9 +165,15 @@ export async function POST(req: NextRequest) {
     }
 
     // Precio unitario del producto según método: transferencia (base) o tarjeta
-    // (incluye comisión Payphone). Fallback a precio tarjeta si falta el de transferencia.
-    const unitPriceFor = (product: typeof dbProductsEarly[number]): number =>
-      isTransfer ? product.transferPriceCents ?? product.priceCents! : product.priceCents!;
+    // (incluye comisión Payphone). Protege contra datos legacy donde transferencia
+    // es <= 0 o mayor al precio con tarjeta, alineado con el catálogo y la ficha.
+    const unitPriceFor = (product: typeof dbProductsEarly[number]): number => {
+      const card = product.priceCents!;
+      const transfer = product.transferPriceCents;
+      const safeTransfer =
+        transfer != null && transfer > 0 && transfer <= card ? transfer : card;
+      return isTransfer ? safeTransfer : card;
+    };
 
     const productSubtotalCents = items.reduce((sum, item) => {
       const product = productMap.get(item.productId)!;
