@@ -78,6 +78,7 @@ export default async function ProductoDetallePage({
         className="relative z-10 mx-auto max-w-7xl px-4 pt-24 pb-16 outline-none sm:px-6 sm:pt-28 lg:px-8"
       >
         <ProductDetailClient
+          key={product.id}
           product={product}
           categoryLabel={categoryLabel}
         />

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import SafeImage from "@/components/ui/SafeImage";
+import { calculateTransferSavings } from "@/lib/installments";
 import { formatUSD } from "@/lib/money";
 import { labelForSlug } from "@/components/products/ProductSearch";
 import type { Product, Category } from "@/types";
@@ -26,8 +27,10 @@ export default function ProductCard({
     categories.length > 0 ? labelForSlug(categories, product.category) : null;
   const transferCents = product.transferPriceCents ?? null;
   const cardCents = product.priceCents ?? null;
-  const hasDual =
-    transferCents != null && cardCents != null && cardCents > transferCents;
+  const { hasDual, effectiveTransferCents } = calculateTransferSavings(
+    cardCents,
+    transferCents
+  );
 
   const detailHref = href ?? `/producto/${encodeURIComponent(product.id)}`;
 
@@ -76,11 +79,11 @@ export default function ProductCard({
         <div className="mt-auto border-t border-[#E6E1D6]/80 pt-3">
           {buyable ? (
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-base font-bold text-[#1F1D1A]">
-                {formatUSD(transferCents ?? cardCents!)}
+              <span className="text-base font-bold text-[#1F1D1A] tabular-nums">
+                {formatUSD(effectiveTransferCents ?? cardCents!)}
               </span>
               {hasDual && (
-                <span className="text-xs text-[#6E6A63]">
+                <span className="text-xs text-[#6E6A63] tabular-nums">
                   Tarjeta {formatUSD(cardCents!)}
                 </span>
               )}

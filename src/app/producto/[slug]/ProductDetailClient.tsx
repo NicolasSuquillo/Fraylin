@@ -7,22 +7,19 @@ import {
   ShoppingCart,
   Minus,
   Plus,
-  Truck,
-  Wrench,
   Sparkles,
 } from "lucide-react";
 import ImageGallery from "@/components/ui/ImageGallery";
+import ProductPricingPanel from "@/components/products/ProductPricingPanel";
 import { useCart } from "@/components/cart/CartProvider";
-import { BUSINESS, buildWhatsAppUrl } from "@/lib/constants";
-import { formatUSD } from "@/lib/money";
+import { BUSINESS, MAX_LINE_QUANTITY, buildWhatsAppUrl } from "@/lib/constants";
+import { calculateTransferSavings } from "@/lib/installments";
 import type { Product } from "@/types";
 
 interface ProductDetailClientProps {
   product: Product;
   categoryLabel: string;
 }
-
-const MAX_UNITS = 9_999;
 
 export default function ProductDetailClient({
   product,
@@ -40,20 +37,24 @@ export default function ProductDetailClient({
 
   const buyable = product.priceCents != null && product.showOnWeb !== false;
   const soldOut = buyable && product.stock === 0;
-  const maxQty = product.stock != null ? product.stock : MAX_UNITS;
-  const transferCents = product.transferPriceCents ?? null;
-  const cardCents = product.priceCents ?? null;
-  const hasDual =
-    transferCents != null && cardCents != null && cardCents > transferCents;
+  const maxQty = Math.min(
+    product.stock != null ? product.stock : MAX_LINE_QUANTITY,
+    MAX_LINE_QUANTITY
+  );
+  const clampedQty = Math.min(qty, Math.max(1, maxQty));
 
   function handleAddToCart() {
     if (!buyable || soldOut) return;
+    const { effectiveTransferCents } = calculateTransferSavings(
+      product.priceCents ?? null,
+      product.transferPriceCents ?? null
+    );
     addItem(
       {
         productId: product.id,
         name: product.name,
         priceCents: product.priceCents!,
-        transferPriceCents: product.transferPriceCents ?? product.priceCents!,
+        transferPriceCents: effectiveTransferCents ?? product.priceCents!,
         image: product.images[0]?.src ?? "",
         stock: product.stock,
         freeShipping: product.freeShipping,
@@ -61,7 +62,7 @@ export default function ProductDetailClient({
         installationCents: product.installationCents,
         installationTransferCents: product.installationTransferCents,
       },
-      qty
+      clampedQty
     );
     setAdded(true);
     openCart();
@@ -91,7 +92,7 @@ export default function ProductDetailClient({
 
       {/* Grid Principal: Galería + Panel Técnico/Comercial */}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
-        <div className="rounded-2xl border border-[#E6E1D6] bg-white p-3 sm:p-5 lg:col-span-7">
+        <div className="rounded-2xl border border-[#E6E1D6] bg-white p-3 sm:p-5 lg:col-span-6">
           <ImageGallery
             images={
               product.images.length > 0
@@ -102,7 +103,7 @@ export default function ProductDetailClient({
           />
         </div>
 
-        <div className="space-y-6 rounded-2xl border border-[#E6E1D6] bg-white p-6 shadow-xl shadow-black/5 sm:p-8 lg:col-span-5">
+        <div className="space-y-6 rounded-2xl border border-[#E6E1D6] bg-white p-5 shadow-xl shadow-black/5 sm:p-7 lg:col-span-6">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-[#F2EFE9] px-3 py-1 text-[11px] font-semibold tracking-wider text-[#7A6336] uppercase">
@@ -124,50 +125,13 @@ export default function ProductDetailClient({
             <p className="font-mono text-xs text-[#6E6A63]">Ref. {product.id}</p>
           </div>
 
-          {/* Precios */}
-          <div className="border-y border-[#E6E1D6] py-4">
-            {buyable ? (
-              <div className="space-y-1">
-                <div className="flex items-baseline gap-2.5">
-                  <span className="text-3xl font-bold text-[#1F1D1A]">
-                    {formatUSD(transferCents ?? cardCents!)}
-                  </span>
-                  <span className="text-xs font-medium text-[#7A6336]">
-                    {transferCents != null ? "Transferencia / Deuna" : "Precio"}
-                  </span>
-                </div>
-                {hasDual && (
-                  <p className="text-xs text-[#6E6A63]">
-                    Precio con tarjeta: <span className="font-medium">{formatUSD(cardCents!)}</span>
-                  </p>
-                )}
-              </div>
-            ) : (
-              <p className="text-sm font-medium text-[#6E6A63]">
-                Precio y disponibilidad bajo cotización.
-              </p>
-            )}
-
-            <div className="mt-3 flex flex-wrap gap-2">
-              {product.freeShipping && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800">
-                  <Truck className="size-3.5" aria-hidden="true" />
-                  Envío gratis
-                </span>
-              )}
-              {product.freeInstallation && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800">
-                  <Wrench className="size-3.5" aria-hidden="true" />
-                  Instalación gratis
-                </span>
-              )}
-              {product.stock != null && product.stock > 0 && (
-                <span className="rounded-full bg-[#F2EFE9] px-2.5 py-1 text-xs font-medium text-[#1F1D1A]">
-                  Stock disponible: {product.stock}
-                </span>
-              )}
-            </div>
-          </div>
+          {/* Panel de confianza, precios y simulador de cuotas */}
+          <ProductPricingPanel
+            product={product}
+            buyable={buyable}
+            soldOut={soldOut}
+            quantity={clampedQty}
+          />
 
           {/* Descripción & Especificaciones */}
           {(product.description || product.specs) && (
@@ -197,20 +161,20 @@ export default function ProductDetailClient({
                 <div className="flex items-center rounded-lg border border-[#E2DDD3] bg-white">
                   <button
                     type="button"
-                    onClick={() => setQty((q) => Math.max(1, q - 1))}
-                    disabled={qty <= 1}
+                    onClick={() => setQty((q) => Math.max(1, Math.min(q, maxQty) - 1))}
+                    disabled={clampedQty <= 1}
                     aria-label="Disminuir cantidad"
                     className="flex size-11 items-center justify-center text-[#1F1D1A] transition-colors hover:bg-[#F2EFE9] disabled:opacity-40"
                   >
                     <Minus size={15} aria-hidden="true" />
                   </button>
-                  <span className="w-10 text-center text-sm font-semibold text-[#1F1D1A]">
-                    {qty}
+                  <span className="w-10 text-center text-sm font-semibold text-[#1F1D1A] tabular-nums">
+                    {clampedQty}
                   </span>
                   <button
                     type="button"
                     onClick={() => setQty((q) => Math.min(maxQty, q + 1))}
-                    disabled={qty >= maxQty}
+                    disabled={clampedQty >= maxQty}
                     aria-label="Aumentar cantidad"
                     className="flex size-11 items-center justify-center text-[#1F1D1A] transition-colors hover:bg-[#F2EFE9] disabled:opacity-40"
                   >

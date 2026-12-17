@@ -38,6 +38,9 @@ export const SHIPPING_ZONES = [
 
 export const INSTALLATION_CENTS = 1500;
 
+/** Máximo de unidades por producto en una línea de pedido (alineado con `/api/checkout`). */
+export const MAX_LINE_QUANTITY = 99;
+
 export const SHIPPING_DESCRIPTION_DEFAULT =
   'El envío no está incluido en el precio de los productos. Nos ubicamos en el sector "Comité del Pueblo"; el costo de envío depende de tu zona.';
 

@@ -8,6 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { MAX_LINE_QUANTITY } from "@/lib/constants";
 import type { CartItem, Product } from "@/types";
 
 const STORAGE_KEY = "fraylin_cart_v1";
@@ -35,8 +36,9 @@ const CartContext = createContext<CartContextValue | null>(null);
 
 function clampQuantity(qty: number, stock?: number | null) {
   const safeQty = Math.max(1, Math.floor(qty) || 1);
-  if (stock == null) return safeQty;
-  return Math.min(safeQty, Math.max(stock, 0));
+  const capped = Math.min(safeQty, MAX_LINE_QUANTITY);
+  if (stock == null) return capped;
+  return Math.min(capped, Math.max(stock, 0));
 }
 
 function reconcileItems(items: CartItem[], catalog: Map<string, Product>): CartItem[] {
@@ -49,11 +51,17 @@ function reconcileItems(items: CartItem[], catalog: Map<string, Product>): CartI
       changed = true;
       continue;
     }
+    const cardCents = product.priceCents;
+    const rawTransfer = product.transferPriceCents;
+    const safeTransfer =
+      rawTransfer != null && rawTransfer > 0 && rawTransfer <= cardCents
+        ? rawTransfer
+        : cardCents;
     const synced: CartItem = {
       ...item,
       name: product.name,
-      priceCents: product.priceCents,
-      transferPriceCents: product.transferPriceCents ?? product.priceCents,
+      priceCents: cardCents,
+      transferPriceCents: safeTransfer,
       image: product.images[0]?.src ?? item.image,
       stock: product.stock,
       quantity: clampQuantity(item.quantity, product.stock),
